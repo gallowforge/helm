@@ -1,0 +1,51 @@
+name: proof-test-certificates
+on:
+  push:
+    branches: [proof-test-certificates]
+
+permissions:
+  contents: read
+
+jobs:
+  t:
+    name: ${{ matrix.files }} files, clock ${{ matrix.at }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        files: [present, replaced]
+        at: [today, "2028-04-01", "2028-04-03", "2032-08-22", "2038-01-20"]
+        include:
+          - files: regenerated
+            at: "2038-01-20"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build the test binaries with the real clock
+        run: proof/build.sh
+      - name: Put the certificates in place
+        run: |
+          case "${{ matrix.files }}" in
+            replaced)
+              cp proof/replaced/rootca.crt proof/replaced/crt.pem proof/replaced/localhost-crt.pem testdata/ ;;
+            regenerated)
+              cp proof/fix/generate.sh proof/fix/openssl.conf testdata/
+              openssl version
+              testdata/generate.sh
+              git status --short ;;
+          esac
+          for f in rootca.crt crt.pem localhost-crt.pem; do
+            echo "$f: $(openssl x509 -in testdata/$f -noout -enddate), sha256 of the file $(sha256sum < testdata/$f | cut -c1-16)"
+          done | tee /tmp/out/certificates.txt
+      - name: Run the tests twice at the date and put the clock back
+        run: proof/run.sh "${{ matrix.at }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: out-${{ matrix.files }}-${{ matrix.at }}
+          path: /tmp/out
+          retention-days: 30
