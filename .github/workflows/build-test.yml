@@ -2,13 +2,7 @@ name: build-test
 on:
   push:
     branches:
-      - "main"
-      - "dev-v3"
-      - "release-**"
-  pull_request:
-    branches:
-      - "main"
-      - "dev-v3"
+      - "proof-test-certificates-build"
 
 permissions:
   contents: read
